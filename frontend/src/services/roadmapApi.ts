@@ -8,7 +8,6 @@ export interface HealthResponse {
   aiReady: boolean;
 }
 
-// Check backend health
 export async function checkApiHealth(): Promise<HealthResponse | null> {
   try {
     const { data } = await apiClient.get<HealthResponse>("/api/v1/health");
@@ -18,7 +17,6 @@ export async function checkApiHealth(): Promise<HealthResponse | null> {
   }
 }
 
-// Generate a new roadmap
 export async function generateRoadmapRequest(
   payload: GenerateRoadmapPayload
 ): Promise<Roadmap> {
@@ -33,7 +31,6 @@ export async function generateRoadmapRequest(
   }
 }
 
-// Retrieve all roadmaps
 export async function getMyRoadmapsRequest(): Promise<Roadmap[]> {
   try {
     const { data } = await apiClient.get<Roadmap[]>("/api/v1/roadmaps");
@@ -43,10 +40,7 @@ export async function getMyRoadmapsRequest(): Promise<Roadmap[]> {
   }
 }
 
-// Retrieve one roadmap by ID
-export async function getRoadmapByIdRequest(
-  id: string
-): Promise<Roadmap> {
+export async function getRoadmapByIdRequest(id: string): Promise<Roadmap> {
   try {
     const { data } = await apiClient.get<Roadmap>(
       "/api/v1/roadmaps/" + encodeURIComponent(id)
@@ -57,7 +51,6 @@ export async function getRoadmapByIdRequest(
   }
 }
 
-// Update course completion status
 export async function updateCourseCompletionRequest(
   courseId: string,
   completed: boolean
@@ -74,7 +67,6 @@ export async function updateCourseCompletionRequest(
   }
 }
 
-// Update course notes
 export async function updateCourseNoteRequest(
   courseId: string,
   note: string

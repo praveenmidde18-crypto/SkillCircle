@@ -82,4 +82,3 @@ export async function updateCourseNoteRequest(
     throw new Error(parseApiError(error).message);
   }
 }
-```

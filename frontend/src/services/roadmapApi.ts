@@ -8,6 +8,7 @@ export interface HealthResponse {
   aiReady: boolean;
 }
 
+// Check backend health
 export async function checkApiHealth(): Promise<HealthResponse | null> {
   try {
     const { data } = await apiClient.get<HealthResponse>("/api/v1/health");
@@ -32,7 +33,7 @@ export async function generateRoadmapRequest(
   }
 }
 
-// Retrieve all roadmaps belonging to the logged-in user
+// Retrieve all roadmaps
 export async function getMyRoadmapsRequest(): Promise<Roadmap[]> {
   try {
     const { data } = await apiClient.get<Roadmap[]>("/api/v1/roadmaps");
@@ -48,7 +49,7 @@ export async function getRoadmapByIdRequest(
 ): Promise<Roadmap> {
   try {
     const { data } = await apiClient.get<Roadmap>(
-      `/api/v1/roadmaps/${id}`
+      "/api/v1/roadmaps/" + encodeURIComponent(id)
     );
     return data;
   } catch (error) {
@@ -56,14 +57,16 @@ export async function getRoadmapByIdRequest(
   }
 }
 
-// Save course completion status in MySQL
+// Update course completion status
 export async function updateCourseCompletionRequest(
   courseId: string,
   completed: boolean
 ): Promise<void> {
   try {
     await apiClient.patch(
-      `/api/v1/roadmaps/courses/${courseId}/completion`,
+      "/api/v1/roadmaps/courses/" +
+        encodeURIComponent(courseId) +
+        "/completion",
       { completed }
     );
   } catch (error) {
@@ -71,14 +74,16 @@ export async function updateCourseCompletionRequest(
   }
 }
 
-// Save course notes in MySQL
+// Update course notes
 export async function updateCourseNoteRequest(
   courseId: string,
   note: string
 ): Promise<void> {
   try {
     await apiClient.patch(
-      `/api/v1/roadmaps/courses/${courseId}/note`,
+      "/api/v1/roadmaps/courses/" +
+        encodeURIComponent(courseId) +
+        "/note",
       { note }
     );
   } catch (error) {

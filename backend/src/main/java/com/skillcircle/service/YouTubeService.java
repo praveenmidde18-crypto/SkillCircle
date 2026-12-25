@@ -14,6 +14,8 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class YouTubeService {
@@ -22,43 +24,67 @@ public class YouTubeService {
     private String apiKey;
 
     private final RestTemplate restTemplate = new RestTemplate();
-
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    // Cache results for six hours.
+    private static final long CACHE_DURATION =
+            6 * 60 * 60 * 1000L;
+
+    private final Map<String, CachedVideos> videoCache =
+            new ConcurrentHashMap<>();
+
+    // Stop repeatedly calling Google after quota exhaustion.
+    private volatile boolean quotaExceeded = false;
+
+    private record CachedVideos(
+            List<YouTubeVideoResponse> videos,
+            long createdAt
+    ) {}
 
     public List<YouTubeVideoResponse> searchVideos(String query) {
 
-        try {
-            if (apiKey == null || apiKey.isBlank()) {
-                throw new IllegalStateException(
-                        "YouTube API key is missing."
-                );
-            }
+        if (query == null || query.isBlank()) {
+            return new ArrayList<>();
+        }
 
-            if (query == null || query.isBlank()) {
-                throw new IllegalArgumentException(
-                        "Search query cannot be empty."
-                );
-            }
+        String searchQuery = cleanQuery(query);
+        String cacheKey = searchQuery.toLowerCase();
 
-            // Remove generic roadmap words from the search.
-            String cleanedQuery = query.trim()
-                    .replaceAll(
-                            "(?i)\\b(developer|learning|roadmap|tutorial)\\b",
-                            ""
-                    )
-                    .replaceAll("\\s+", " ")
-                    .trim();
+        // 1. Return cached results first.
+        CachedVideos cached = videoCache.get(cacheKey);
 
-            if (cleanedQuery.isBlank()) {
-                cleanedQuery = query.trim();
-            }
+        if (cached != null
+                && System.currentTimeMillis() - cached.createdAt()
+                < CACHE_DURATION) {
 
-            String[] words = cleanedQuery.split("\\s+");
-
-            String searchQuery = String.join(
-                    " ",
-                    Arrays.copyOf(words, Math.min(words.length, 4))
+            System.out.println(
+                    "YouTube cache hit: " + cacheKey
             );
+
+            return new ArrayList<>(cached.videos());
+        }
+
+        // 2. Use fallback if quota is exhausted.
+        if (quotaExceeded) {
+
+            System.out.println(
+                    "YouTube quota exhausted. Using fallback."
+            );
+
+            return getFallbackVideos(searchQuery);
+        }
+
+        // 3. Use fallback if API key is unavailable.
+        if (apiKey == null || apiKey.isBlank()) {
+
+            System.out.println(
+                    "YouTube API key missing. Using fallback."
+            );
+
+            return getFallbackVideos(searchQuery);
+        }
+
+        try {
 
             String url = UriComponentsBuilder
                     .fromUriString(
@@ -76,7 +102,7 @@ public class YouTubeService {
                     .toUriString();
 
             System.out.println(
-                    "YouTube search started for: " + searchQuery
+                    "YouTube search started: " + searchQuery
             );
 
             String response = restTemplate.getForObject(
@@ -84,40 +110,38 @@ public class YouTubeService {
             );
 
             if (response == null || response.isBlank()) {
-                throw new IllegalStateException(
-                        "YouTube API returned an empty response."
-                );
+                return getFallbackVideos(searchQuery);
             }
 
             JsonNode root = objectMapper.readTree(response);
 
             if (root.has("error")) {
+
                 String errorMessage = root.path("error")
                         .path("message")
                         .asText("Unknown YouTube API error");
 
-                throw new IllegalStateException(
+                System.err.println(
                         "YouTube API error: " + errorMessage
                 );
+
+                if (isQuotaError(root.toString())) {
+                    quotaExceeded = true;
+                }
+
+                return getFallbackVideos(searchQuery);
             }
 
             JsonNode items = root.path("items");
 
-            if (!items.isArray()) {
-                throw new IllegalStateException(
-                        "YouTube API response does not contain a valid items array."
-                );
-            }
+            if (!items.isArray() || items.isEmpty()) {
 
-            System.out.println(
-                    "YouTube API region: "
-                    + root.path("regionCode").asText("unknown")
-                    + ", total results: "
-                    + root.path("pageInfo")
-                            .path("totalResults").asInt(-1)
-                    + ", items returned: "
-                    + items.size()
-            );
+                System.out.println(
+                        "No YouTube results. Using fallback."
+                );
+
+                return getFallbackVideos(searchQuery);
+            }
 
             List<YouTubeVideoResponse> videos = new ArrayList<>();
 
@@ -156,8 +180,21 @@ public class YouTubeService {
                 ));
             }
 
+            if (videos.isEmpty()) {
+                return getFallbackVideos(searchQuery);
+            }
+
+            // 4. Cache successful results.
+            videoCache.put(
+                    cacheKey,
+                    new CachedVideos(
+                            List.copyOf(videos),
+                            System.currentTimeMillis()
+                    )
+            );
+
             System.out.println(
-                    "YouTube search completed. Videos found: "
+                    "YouTube videos found and cached: "
                             + videos.size()
             );
 
@@ -165,20 +202,25 @@ public class YouTubeService {
 
         } catch (RestClientResponseException e) {
 
-            System.err.println(
-                    "YouTube HTTP error. Status: "
-                            + e.getStatusCode()
-            );
+            String errorBody = e.getResponseBodyAsString();
 
             System.err.println(
-                    "YouTube response: "
-                            + e.getResponseBodyAsString()
+                    "YouTube HTTP error: " + e.getStatusCode()
             );
 
-            throw new RuntimeException(
-                    "YouTube API request failed. HTTP status: "
-                            + e.getStatusCode(), e
-            );
+            if (e.getStatusCode().value() == 403
+                    && isQuotaError(errorBody)) {
+
+                quotaExceeded = true;
+
+                System.out.println(
+                        "YouTube daily quota exhausted. "
+                                + "Fallback activated."
+                );
+            }
+
+            // Do not fail the roadmap because YouTube is unavailable.
+            return getFallbackVideos(searchQuery);
 
         } catch (Exception e) {
 
@@ -186,10 +228,151 @@ public class YouTubeService {
                     "YouTube search failed: " + e.getMessage()
             );
 
-            throw new RuntimeException(
-                    "Unable to fetch YouTube videos: "
-                            + e.getMessage(), e
-            );
+            return getFallbackVideos(searchQuery);
         }
+    }
+
+    private String cleanQuery(String query) {
+
+        String cleaned = query.trim()
+                .replaceAll(
+                        "(?i)\\b(developer|learning|roadmap|tutorial)\\b",
+                        ""
+                )
+                .replaceAll("\\s+", " ")
+                .trim();
+
+        if (cleaned.isBlank()) {
+            cleaned = query.trim();
+        }
+
+        String[] words = cleaned.split("\\s+");
+
+        return String.join(
+                " ",
+                Arrays.copyOf(words, Math.min(words.length, 4))
+        );
+    }
+
+    private boolean isQuotaError(String response) {
+
+        String value = response.toLowerCase();
+
+        return value.contains("quotaexceeded")
+                || value.contains("dailylimitexceeded")
+                || value.contains("quota");
+    }
+
+    private YouTubeVideoResponse createVideo(
+            String id,
+            String title,
+            String description,
+            String channel) {
+
+        return new YouTubeVideoResponse(
+                id,
+                title,
+                description,
+                "https://img.youtube.com/vi/"
+                        + id + "/hqdefault.jpg",
+                channel,
+                "",
+                "https://www.youtube.com/watch?v=" + id
+        );
+    }
+
+    private List<YouTubeVideoResponse> getFallbackVideos(
+            String query) {
+
+        String topic = query.toLowerCase();
+
+        List<YouTubeVideoResponse> videos = new ArrayList<>();
+
+        if (topic.contains("spring")) {
+
+            videos.add(createVideo(
+                    "vtPkZShrvXQ",
+                    "Spring Boot Tutorial for Beginners",
+                    "Introduction to Spring Boot and backend development.",
+                    "freeCodeCamp.org"
+            ));
+
+            videos.add(createVideo(
+                    "A74TOX803D0",
+                    "Java Programming for Beginners",
+                    "Java programming fundamentals.",
+                    "freeCodeCamp.org"
+            ));
+
+        } else if (topic.contains("python")) {
+
+            videos.add(createVideo(
+                    "rfscVS0vtbw",
+                    "Learn Python - Full Course for Beginners",
+                    "Complete Python programming course.",
+                    "freeCodeCamp.org"
+            ));
+
+            videos.add(createVideo(
+                    "eWRfhZUzrAc",
+                    "Python for Beginners",
+                    "Python fundamentals and practical projects.",
+                    "freeCodeCamp.org"
+            ));
+
+        } else if (topic.contains("java")) {
+
+            videos.add(createVideo(
+                    "A74TOX803D0",
+                    "Java Programming for Beginners",
+                    "Java programming fundamentals.",
+                    "freeCodeCamp.org"
+            ));
+
+            videos.add(createVideo(
+                    "xk4_1vDrzzo",
+                    "Java Full Course",
+                    "Java and object-oriented programming.",
+                    "Bro Code"
+            ));
+
+        } else if (topic.contains("machine learning")
+                || topic.contains("artificial intelligence")
+                || topic.contains("ai")) {
+
+            videos.add(createVideo(
+                    "i_LwzRVP7bg",
+                    "Machine Learning for Everybody",
+                    "Machine learning fundamentals.",
+                    "freeCodeCamp.org"
+            ));
+
+        } else if (topic.contains("sql")
+                || topic.contains("database")
+                || topic.contains("data analyst")) {
+
+            videos.add(createVideo(
+                    "HXV3zeQKqGY",
+                    "SQL Tutorial - Full Database Course",
+                    "SQL fundamentals and database queries.",
+                    "freeCodeCamp.org"
+            ));
+
+        } else {
+
+            videos.add(createVideo(
+                    "rfscVS0vtbw",
+                    "Learn Python - Full Course for Beginners",
+                    "Beginner-friendly programming course.",
+                    "freeCodeCamp.org"
+            ));
+        }
+
+        System.out.println(
+                "Fallback recommendations returned: "
+                        + videos.size()
+        );
+
+        return videos;
     }
 }

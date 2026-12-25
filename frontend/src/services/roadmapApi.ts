@@ -1,3 +1,4 @@
+```typescript
 import { GenerateRoadmapPayload, Roadmap } from "../types/roadmap";
 import { apiClient, parseApiError } from "./apiClient";
 
@@ -9,7 +10,7 @@ export interface HealthResponse {
 
 export async function checkApiHealth(): Promise<HealthResponse | null> {
   try {
-    const { data } = await apiClient.get<HealthResponse>("/api/v1/health"):
+    const { data } = await apiClient.get<HealthResponse>("/api/v1/health");
     return data;
   } catch {
     return null;
@@ -84,3 +85,4 @@ export async function updateCourseNoteRequest(
     throw new Error(parseApiError(error).message);
   }
 }
+```

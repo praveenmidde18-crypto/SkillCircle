@@ -40,7 +40,20 @@ public class YouTubeService {
                 );
             }
 
-            String[] words = query.trim().split("\\s+");
+            // Remove generic roadmap words from the search.
+            String cleanedQuery = query.trim()
+                    .replaceAll(
+                            "(?i)\\b(developer|learning|roadmap|tutorial)\\b",
+                            ""
+                    )
+                    .replaceAll("\\s+", " ")
+                    .trim();
+
+            if (cleanedQuery.isBlank()) {
+                cleanedQuery = query.trim();
+            }
+
+            String[] words = cleanedQuery.split("\\s+");
 
             String searchQuery = String.join(
                     " ",
@@ -52,9 +65,11 @@ public class YouTubeService {
                             "https://www.googleapis.com/youtube/v3/search"
                     )
                     .queryParam("part", "snippet")
-                    .queryParam("q", searchQuery + " tutorial")
+                    .queryParam("q", searchQuery)
                     .queryParam("type", "video")
                     .queryParam("maxResults", 12)
+                    .queryParam("regionCode", "IN")
+                    .queryParam("relevanceLanguage", "en")
                     .queryParam("key", apiKey.trim())
                     .build()
                     .encode()
@@ -74,12 +89,6 @@ public class YouTubeService {
                 );
             }
 
-            // Temporary diagnostic logging.
-            // Never log the request URL because it contains the API key.
-            System.out.println(
-                    "YOUTUBE RAW API RESPONSE: " + response
-            );
-
             JsonNode root = objectMapper.readTree(response);
 
             if (root.has("error")) {
@@ -94,18 +103,21 @@ public class YouTubeService {
 
             JsonNode items = root.path("items");
 
-            System.out.println(
-                    "YouTube API total results: "
-                    + root.path("pageInfo")
-                            .path("totalResults").asInt(-1)
-                    + ", items returned: " + items.size()
-            );
-
             if (!items.isArray()) {
                 throw new IllegalStateException(
                         "YouTube API response does not contain a valid items array."
                 );
             }
+
+            System.out.println(
+                    "YouTube API region: "
+                    + root.path("regionCode").asText("unknown")
+                    + ", total results: "
+                    + root.path("pageInfo")
+                            .path("totalResults").asInt(-1)
+                    + ", items returned: "
+                    + items.size()
+            );
 
             List<YouTubeVideoResponse> videos = new ArrayList<>();
 
@@ -159,7 +171,8 @@ public class YouTubeService {
             );
 
             System.err.println(
-                    "YouTube response: " + e.getResponseBodyAsString()
+                    "YouTube response: "
+                            + e.getResponseBodyAsString()
             );
 
             throw new RuntimeException(

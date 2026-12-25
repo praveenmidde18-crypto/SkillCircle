@@ -388,10 +388,6 @@ export default function RoadmapView({
           <p className="mt-5 text-sm text-slate-500">
             No videos were found for this roadmap yet.
           </p>
-        ) : youtubeVideos.length === 0 ? (
-          <p className="mt-5 text-sm text-slate-500">
-            No videos were found for this roadmap yet.
-          </p>
         ) : (
           <>
             <div className="mt-5 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_190px] gap-3">
@@ -437,7 +433,7 @@ export default function RoadmapView({
                 className="overflow-hidden rounded-xl border border-slate-200 bg-white"
               >
                 <a
-                  href={video.videoUrl}
+                  href={`https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Watch ${video.title} on YouTube`}
@@ -461,7 +457,7 @@ export default function RoadmapView({
                     Published {formatPublishedDate(video.publishedAt)}
                   </p>
                   <a
-                    href={video.videoUrl}
+                    href={`https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8] hover:text-[#1E3A8A]"

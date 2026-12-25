@@ -1,4 +1,3 @@
-
 package com.skillcircle.service;
 
 import java.time.LocalDateTime;
@@ -184,7 +183,7 @@ public class RoadmapService {
                                         "Official Documentation", 8, "Beginner",
                                         "Learn Python through official documentation.",
                                         "https://docs.python.org/3/tutorial/"),
-                                course("Python for Everybody", "freeCodeCamp",
+                                course("Python for Everybody", "YouTube",
                                         "YouTube Video", 10, "Beginner",
                                         "Learn Python programming from the basics.",
                                         "https://www.youtube.com/watch?v=8DvywoWv6fI")
@@ -847,6 +846,27 @@ public class RoadmapService {
         return phase;
     }
 
+    // MAP RESOURCE SOURCES TO THE PROVIDER CATEGORIES USED BY THE FRONTEND.
+    private String normalizeProvider(String provider, String url) {
+        String source = provider == null ? "" : provider.toLowerCase();
+        String link = url == null ? "" : url.toLowerCase();
+
+        if (link.contains("youtube.com") || link.contains("youtu.be")
+                || source.contains("youtube")) {
+            return "YouTube";
+        }
+        if (link.contains("freecodecamp.org") || source.contains("freecodecamp")) {
+            return "freeCodeCamp";
+        }
+        if (link.contains("nptel.ac.in") || source.contains("nptel")) {
+            return "NPTEL";
+        }
+        if (link.contains("trailhead.salesforce.com") || source.contains("trailhead")) {
+            return "Trailhead";
+        }
+        return "Official Docs";
+    }
+
     // COMMON COURSE CREATION METHOD
     private CourseResourceResponse course(
             String title,
@@ -862,7 +882,8 @@ public class RoadmapService {
 
         resource.setId(UUID.randomUUID().toString());
         resource.setTitle(title);
-        resource.setProvider(provider);
+        String normalizedProvider = normalizeProvider(provider, url);
+        resource.setProvider(normalizedProvider);
         resource.setCreator(provider);
         resource.setFormat(format);
         resource.setDurationHours(durationHours);

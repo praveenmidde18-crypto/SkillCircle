@@ -1,0 +1,6 @@
+{
+  "name": "SkillCircle",
+  "description": "AI-powered learning roadmap builder helping students master target tech roles with curated free courses from YouTube, freeCodeCamp, NPTEL, and official documentation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

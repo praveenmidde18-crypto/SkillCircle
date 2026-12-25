@@ -1,0 +1,86 @@
+import { GenerateRoadmapPayload, Roadmap } from "../types/roadmap";
+import { apiClient, parseApiError } from "./apiClient";
+
+export interface HealthResponse {
+  status: string;
+  service: string;
+  aiReady: boolean;
+}
+
+export async function checkApiHealth(): Promise<HealthResponse | null> {
+  try {
+    const { data } = await apiClient.get<HealthResponse>("/api/v1/health");
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+// Generate a new roadmap
+export async function generateRoadmapRequest(
+  payload: GenerateRoadmapPayload
+): Promise<Roadmap> {
+  try {
+    const { data } = await apiClient.post<Roadmap>(
+      "/api/v1/roadmaps/generate",
+      payload
+    );
+    return data;
+  } catch (error) {
+    throw new Error(parseApiError(error).message);
+  }
+}
+
+// Retrieve all roadmaps belonging to the logged-in user
+export async function getMyRoadmapsRequest(): Promise<Roadmap[]> {
+  try {
+    const { data } = await apiClient.get<Roadmap[]>("/api/v1/roadmaps");
+    return data;
+  } catch (error) {
+    throw new Error(parseApiError(error).message);
+  }
+}
+
+// Retrieve one roadmap by ID
+export async function getRoadmapByIdRequest(
+  id: string
+): Promise<Roadmap> {
+  try {
+    const { data } = await apiClient.get<Roadmap>(
+      `/api/v1/roadmaps/${id}`
+    );
+    return data;
+  } catch (error) {
+    throw new Error(parseApiError(error).message);
+  }
+}
+
+// Save course completion status in MySQL
+export async function updateCourseCompletionRequest(
+  courseId: string,
+  completed: boolean
+): Promise<void> {
+  try {
+    await apiClient.patch(
+      `/api/v1/roadmaps/courses/${courseId}/completion`,
+      { completed }
+    );
+  } catch (error) {
+    throw new Error(parseApiError(error).message);
+  }
+}
+
+// Save course notes in MySQL
+export async function updateCourseNoteRequest(
+  courseId: string,
+  note: string
+): Promise<void> {
+  try {
+    await apiClient.patch(
+      `/api/v1/roadmaps/courses/${courseId}/note`,
+      { note }
+    );
+  } catch (error) {
+    throw new Error(parseApiError(error).message);
+  }
+}

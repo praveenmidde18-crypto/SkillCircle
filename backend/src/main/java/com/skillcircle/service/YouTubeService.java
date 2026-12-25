@@ -88,6 +88,13 @@ public class YouTubeService {
 
             JsonNode items = root.path("items");
 
+            System.out.println(
+                    "YouTube API total results: "
+                    + root.path("pageInfo")
+                            .path("totalResults").asInt(-1)
+                    + ", items returned: " + items.size()
+            );
+
             if (!items.isArray()) {
                 throw new IllegalStateException(
                         "YouTube API response does not contain a valid items array."

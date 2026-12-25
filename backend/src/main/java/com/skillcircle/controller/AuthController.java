@@ -29,19 +29,26 @@ public class AuthController {
     @Value("${app.jwt.refresh-expiration}")
     private long refreshExpiration;
 
+    // Cookie settings for local and production environments
+    @Value("${app.cookie.secure:false}")
+    private boolean cookieSecure;
+
+    @Value("${app.cookie.same-site:Lax}")
+    private String cookieSameSite;
+
     public AuthController(AuthService authService) {
         this.authService = authService;
     }
 
-    // Create secure refresh cookie
+    // Create refresh token cookie
     private void addRefreshCookie(
             HttpServletResponse response, String refreshToken) {
 
         ResponseCookie cookie = ResponseCookie.from(
                 "refreshToken", refreshToken)
                 .httpOnly(true)
-                .secure(false) // Localhost development only
-                .sameSite("Lax")
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
                 .path("/api/v1/auth")
                 .maxAge(refreshExpiration / 1000)
                 .build();
@@ -50,14 +57,14 @@ public class AuthController {
                 HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
-    // Clear refresh cookie
+    // Clear refresh token cookie
     private void clearRefreshCookie(HttpServletResponse response) {
 
         ResponseCookie cookie = ResponseCookie.from(
                 "refreshToken", "")
                 .httpOnly(true)
-                .secure(false)
-                .sameSite("Lax")
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
                 .path("/api/v1/auth")
                 .maxAge(0)
                 .build();

@@ -1,21 +1,24 @@
-
 package com.skillcircle.service;
 
 import com.skillcircle.dto.YouTubeVideoResponse;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriComponentsBuilder;
+
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 @Service
 public class YouTubeService {
 
-    @Value("${youtube.api.key}")
+    @Value("${youtube.api.key:}")
     private String apiKey;
 
     private final RestTemplate restTemplate = new RestTemplate();
@@ -25,35 +28,71 @@ public class YouTubeService {
     public List<YouTubeVideoResponse> searchVideos(String query) {
 
         try {
-            // Use the first four words to avoid an overly restrictive search.
+            if (apiKey == null || apiKey.isBlank()) {
+                throw new IllegalStateException(
+                        "YouTube API key is missing."
+                );
+            }
+
+            if (query == null || query.isBlank()) {
+                throw new IllegalArgumentException(
+                        "Search query cannot be empty."
+                );
+            }
+
             String[] words = query.trim().split("\\s+");
 
             String searchQuery = String.join(
                     " ",
-                    java.util.Arrays.copyOf(
-                            words,
-                            Math.min(words.length, 4)
-                    )
+                    Arrays.copyOf(words, Math.min(words.length, 4))
             );
 
             String url = UriComponentsBuilder
                     .fromUriString(
-                            "https://www.googleapis.com/youtube/v3/search")
+                            "https://www.googleapis.com/youtube/v3/search"
+                    )
                     .queryParam("part", "snippet")
                     .queryParam("q", searchQuery + " tutorial")
                     .queryParam("type", "video")
                     .queryParam("maxResults", 12)
-                    .queryParam("key", apiKey)
+                    .queryParam("key", apiKey.trim())
                     .build()
                     .encode()
                     .toUriString();
 
+            System.out.println(
+                    "YouTube search started for: " + searchQuery
+            );
+
             String response = restTemplate.getForObject(
-                    url, String.class);
+                    url, String.class
+            );
+
+            if (response == null || response.isBlank()) {
+                throw new IllegalStateException(
+                        "YouTube API returned an empty response."
+                );
+            }
 
             JsonNode root = objectMapper.readTree(response);
 
+            if (root.has("error")) {
+                String errorMessage = root.path("error")
+                        .path("message")
+                        .asText("Unknown YouTube API error");
+
+                throw new IllegalStateException(
+                        "YouTube API error: " + errorMessage
+                );
+            }
+
             JsonNode items = root.path("items");
+
+            if (!items.isArray()) {
+                throw new IllegalStateException(
+                        "YouTube API response does not contain a valid items array."
+                );
+            }
 
             List<YouTubeVideoResponse> videos = new ArrayList<>();
 
@@ -61,8 +100,7 @@ public class YouTubeService {
 
                 JsonNode snippet = item.path("snippet");
 
-                String videoId = item
-                        .path("id")
+                String videoId = item.path("id")
                         .path("videoId")
                         .asText();
 
@@ -70,15 +108,13 @@ public class YouTubeService {
                     continue;
                 }
 
-                String thumbnail = snippet
-                        .path("thumbnails")
+                String thumbnail = snippet.path("thumbnails")
                         .path("high")
                         .path("url")
                         .asText();
 
                 if (thumbnail.isBlank()) {
-                    thumbnail = snippet
-                            .path("thumbnails")
+                    thumbnail = snippet.path("thumbnails")
                             .path("default")
                             .path("url")
                             .asText();
@@ -95,7 +131,28 @@ public class YouTubeService {
                 ));
             }
 
+            System.out.println(
+                    "YouTube search completed. Videos found: "
+                            + videos.size()
+            );
+
             return videos;
+
+        } catch (RestClientResponseException e) {
+
+            System.err.println(
+                    "YouTube HTTP error. Status: "
+                            + e.getStatusCode()
+            );
+
+            System.err.println(
+                    "YouTube response: " + e.getResponseBodyAsString()
+            );
+
+            throw new RuntimeException(
+                    "YouTube API request failed. HTTP status: "
+                            + e.getStatusCode(), e
+            );
 
         } catch (Exception e) {
 
@@ -105,7 +162,8 @@ public class YouTubeService {
 
             throw new RuntimeException(
                     "Unable to fetch YouTube videos: "
-                            + e.getMessage(), e);
+                            + e.getMessage(), e
+            );
         }
     }
 }

@@ -74,6 +74,12 @@ public class YouTubeService {
                 );
             }
 
+            // Temporary diagnostic logging.
+            // Never log the request URL because it contains the API key.
+            System.out.println(
+                    "YOUTUBE RAW API RESPONSE: " + response
+            );
+
             JsonNode root = objectMapper.readTree(response);
 
             if (root.has("error")) {

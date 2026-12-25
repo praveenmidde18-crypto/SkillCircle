@@ -1,4 +1,4 @@
-```typescript
+
 import { GenerateRoadmapPayload, Roadmap } from "../types/roadmap";
 import { apiClient, parseApiError } from "./apiClient";
 

@@ -9,7 +9,7 @@ export interface HealthResponse {
 
 export async function checkApiHealth(): Promise<HealthResponse | null> {
   try {
-    const { data } = await apiClient.get<HealthResponse>("/api/v1/health");
+    const { data } = await apiClient.get<HealthResponse>("/api/v1/health"):
     return data;
   } catch {
     return null;
